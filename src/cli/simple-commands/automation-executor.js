@@ -51,7 +51,9 @@ export class WorkflowExecutor {
     
     // Global console.log override for JSON output mode
     // Redirect ALL console.log to stderr when outputting JSON to preserve stdout for JSON stream
-    if (this.options.outputFormat === 'stream-json') {
+    // BUT: Skip redirect when CLAUDE_FLOW_PASSTHROUGH is enabled
+    // because we need console.log for outputting Claude JSON events
+    if (this.options.outputFormat === 'stream-json' && process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
       this.originalConsoleLog = console.log;
       console.log = console.error; // Redirect all console.log to stderr
       
@@ -74,30 +76,33 @@ export class WorkflowExecutor {
       // Store workflow for reference
       this.currentWorkflow = workflowData;
       
-      if (this.options.logLevel === 'quiet') {
-        console.log(`🚀 Executing workflow: ${this.executionId}`);
-      } else {
-        console.log(`🚀 Starting workflow execution: ${this.executionId}`);
-        console.log(`📋 Workflow: ${workflowData.name}`);
-        console.log(`🎯 Strategy: MLE-STAR Machine Learning Engineering`);
-        
-        if (this.options.enableClaude) {
-          console.log(`🤖 Claude CLI Integration: Enabled`);
-        }
-        
-        if (this.options.nonInteractive) {
-          console.log(`🖥️  Non-Interactive Mode: Enabled`);
-          if (this.options.outputFormat === 'stream-json') {
-            console.log();
-            console.log('● Running MLE-STAR workflow with Claude CLI integration');
-            console.log('  ⎿  Command format: claude --print --output-format stream-json --verbose --dangerously-skip-permissions');
-            console.log('  ⎿  Each agent will show real-time stream output below');
-            console.log('  ⎿  Interactive-style formatting enabled');
+      // Skip all formatted output when CLAUDE_FLOW_PASSTHROUGH is enabled
+      if (process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
+        if (this.options.logLevel === 'quiet') {
+          console.log(`🚀 Executing workflow: ${this.executionId}`);
+        } else {
+          console.log(`🚀 Starting workflow execution: ${this.executionId}`);
+          console.log(`📋 Workflow: ${workflowData.name}`);
+          console.log(`🎯 Strategy: MLE-STAR Machine Learning Engineering`);
+          
+          if (this.options.enableClaude) {
+            console.log(`🤖 Claude CLI Integration: Enabled`);
+          }
+          
+          if (this.options.nonInteractive) {
+            console.log(`🖥️  Non-Interactive Mode: Enabled`);
+            if (this.options.outputFormat === 'stream-json') {
+              console.log();
+              console.log('● Running MLE-STAR workflow with Claude CLI integration');
+              console.log('  ⎿  Command format: claude --print --output-format stream-json --verbose --dangerously-skip-permissions');
+              console.log('  ⎿  Each agent will show real-time stream output below');
+              console.log('  ⎿  Interactive-style formatting enabled');
+            }
           }
         }
+        
+        console.log();
       }
-      
-      console.log();
 
       // Pre-execution hooks
       if (this.hooksEnabled) {
@@ -132,14 +137,17 @@ export class WorkflowExecutor {
       
       const duration = Date.now() - this.startTime;
       
-      if (result.success) {
-        printSuccess(`✅ Workflow completed successfully in ${this.formatDuration(duration)}`);
-        console.log(`📊 Tasks: ${result.completedTasks}/${result.totalTasks} completed`);
-        console.log(`🆔 Execution ID: ${this.executionId}`);
-      } else {
-        printError(`❌ Workflow failed after ${this.formatDuration(duration)}`);
-        console.log(`📊 Tasks: ${result.completedTasks}/${result.totalTasks} completed`);
-        console.log(`❌ Errors: ${this.errors.length}`);
+      // Skip formatted output when CLAUDE_FLOW_PASSTHROUGH is enabled
+      if (process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
+        if (result.success) {
+          printSuccess(`✅ Workflow completed successfully in ${this.formatDuration(duration)}`);
+          console.log(`📊 Tasks: ${result.completedTasks}/${result.totalTasks} completed`);
+          console.log(`🆔 Execution ID: ${this.executionId}`);
+        } else {
+          printError(`❌ Workflow failed after ${this.formatDuration(duration)}`);
+          console.log(`📊 Tasks: ${result.completedTasks}/${result.totalTasks} completed`);
+          console.log(`❌ Errors: ${this.errors.length}`);
+        }
       }
       
       // Cleanup Claude instances
@@ -181,14 +189,16 @@ export class WorkflowExecutor {
 
     if (this.options.nonInteractive) {
       // Non-interactive mode: agents are spawned per task instead
-      if (this.options.logLevel !== 'quiet') {
+      if (process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true' && this.options.logLevel !== 'quiet') {
         console.log(`🤖 Non-interactive mode: Claude instances will be spawned per task`);
         console.log(`📋 Each task will launch its own Claude process with specific prompts`);
       }
       return;
     } else {
       // Interactive mode: spawn single Claude instance with master coordination prompt
-      console.log(`🤖 Interactive mode: Initializing single Claude instance for workflow coordination...`);
+      if (process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
+        console.log(`🤖 Interactive mode: Initializing single Claude instance for workflow coordination...`);
+      }
       
       try {
         // Create master coordination prompt for all agents and workflow
@@ -210,12 +220,16 @@ export class WorkflowExecutor {
           agents: agents // Store agent definitions for reference
         });
         
-        console.log(`  ✅ Master Workflow Coordinator (PID: ${claudeProcess.pid})`);
-        console.log(`  🎯 Coordinating ${agents.length} sub-agents via concurrent streams`);
-        console.log(`  📋 Agents: ${agents.map(a => a.name).join(', ')}`);
+        if (process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
+          console.log(`  ✅ Master Workflow Coordinator (PID: ${claudeProcess.pid})`);
+          console.log(`  🎯 Coordinating ${agents.length} sub-agents via concurrent streams`);
+          console.log(`  📋 Agents: ${agents.map(a => a.name).join(', ')}`);
+        }
         
       } catch (error) {
-        console.error(`  ❌ Failed to initialize master coordinator: ${error.message}`);
+        if (process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
+          console.error(`  ❌ Failed to initialize master coordinator: ${error.message}`);
+        }
         this.errors.push({
           type: 'master_coordinator_initialization',
           error: error.message,
@@ -223,7 +237,9 @@ export class WorkflowExecutor {
         });
       }
       
-      console.log();
+      if (process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
+        console.log();
+      }
     }
   }
 
@@ -280,8 +296,10 @@ export class WorkflowExecutor {
           (options.inputStream ? '--print --input-format stream-json --output-format stream-json --verbose --dangerously-skip-permissions' : '--print --output-format stream-json --verbose --dangerously-skip-permissions') : 
           '--print --dangerously-skip-permissions') : 
         '--dangerously-skip-permissions';
-      console.log(`    🤖 Spawning Claude for ${agent.name}: claude ${flagsDisplay} "${displayPrompt}"`);
-    } else if (this.options.logLevel !== 'quiet') {
+      if (process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
+        console.log(`    🤖 Spawning Claude for ${agent.name}: claude ${flagsDisplay} "${displayPrompt}"`);
+      }
+    } else if (this.options.logLevel !== 'quiet' && process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
       console.log(`    🚀 Starting ${agent.name}`);
     }
     
@@ -298,7 +316,9 @@ export class WorkflowExecutor {
     
     // If we have an input stream, pipe it to Claude's stdin
     if (options.inputStream && claudeProcess.stdin) {
-      console.log(`    🔗 Chaining: Piping output from previous agent to ${agent.name}`);
+      if (process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
+        console.log(`    🔗 Chaining: Piping output from previous agent to ${agent.name}`);
+      }
       options.inputStream.pipe(claudeProcess.stdin);
     }
     
@@ -336,7 +356,7 @@ export class WorkflowExecutor {
       // Handle stderr for non-interactive mode (always, regardless of passthrough)
       claudeProcess.stderr.on('data', (data) => {
         const message = data.toString().trim();
-        if (message) {
+        if (message && process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
           console.error(`    ❌ [${agent.name}] Error: ${message}`);
         }
       });
@@ -347,14 +367,18 @@ export class WorkflowExecutor {
       });
       
       claudeProcess.stderr.on('data', (data) => {
-        console.error(data.toString().trimEnd());
+        if (process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
+          console.error(data.toString().trimEnd());
+        }
       });
     }
     // Note: In interactive mode, stdio is inherited so Claude handles its own I/O
     
     // Handle process events
     claudeProcess.on('error', (error) => {
-      console.error(`❌ Claude instance error for ${agent.name}:`, error.message);
+      if (process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
+        console.error(`❌ Claude instance error for ${agent.name}:`, error.message);
+      }
       this.errors.push({
         type: 'claude_instance_error',
         agent: agent.id,
@@ -405,25 +429,27 @@ export class WorkflowExecutor {
         console.log(JSON.stringify(output));
       }
     } else {
-      // Format output for text mode
-      switch (event.type) {
-        case 'tool_use':
-          console.log(`    [${agent.name}] 🔧 Using tool: ${event.name}`);
-          break;
-        case 'message':
-          console.log(`    [${agent.name}] 💬 ${event.content}`);
-          break;
-        case 'completion':
-          console.log(`    [${agent.name}] ✅ Task completed`);
-          break;
-        case 'error':
-          console.error(`    [${agent.name}] ❌ Error: ${event.error}`);
-          break;
-        default:
-          // Log other events in debug mode
-          if (this.options.logLevel === 'debug') {
-            console.log(`    [${agent.name}] ${event.type}: ${JSON.stringify(event)}`);
-          }
+      // Format output for text mode (skip when CLAUDE_FLOW_PASSTHROUGH is enabled)
+      if (process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
+        switch (event.type) {
+          case 'tool_use':
+            console.log(`    [${agent.name}] 🔧 Using tool: ${event.name}`);
+            break;
+          case 'message':
+            console.log(`    [${agent.name}] 💬 ${event.content}`);
+            break;
+          case 'completion':
+            console.log(`    [${agent.name}] ✅ Task completed`);
+            break;
+          case 'error':
+            console.error(`    [${agent.name}] ❌ Error: ${event.error}`);
+            break;
+          default:
+            // Log other events in debug mode
+            if (this.options.logLevel === 'debug') {
+              console.log(`    [${agent.name}] ${event.type}: ${JSON.stringify(event)}`);
+            }
+        }
       }
     }
   }
@@ -807,8 +833,10 @@ COORDINATION KEY POINTS:
     // Create task execution plan based on dependencies
     const executionPlan = this.createExecutionPlan(tasks, dependencies);
     
-    console.log(`📋 Executing ${totalTasks} tasks in ${executionPlan.length} phases...`);
-    console.log();
+    if (process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
+      console.log(`📋 Executing ${totalTasks} tasks in ${executionPlan.length} phases...`);
+      console.log();
+    }
     
     // Note: Concurrent display disabled in favor of interactive-style stream processing
     let concurrentDisplay = null;
@@ -836,10 +864,12 @@ COORDINATION KEY POINTS:
       
       // Show regular task board or update concurrent display
       if (!concurrentDisplay) {
-        if (this.options.logLevel === 'quiet') {
-          console.log(`\n🔄 Phase ${phaseIndex + 1}: Running ${phaseTasks.length} tasks`);
-        } else {
-          console.log(`\n🔄 Phase ${phaseIndex + 1}: ${phaseTasks.length} concurrent tasks`);
+        if (process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
+          if (this.options.logLevel === 'quiet') {
+            console.log(`\n🔄 Phase ${phaseIndex + 1}: Running ${phaseTasks.length} tasks`);
+          } else {
+            console.log(`\n🔄 Phase ${phaseIndex + 1}: ${phaseTasks.length} concurrent tasks`);
+          }
         }
         this.displayTaskBoard(taskStatuses, phaseTasks);
       }
@@ -857,9 +887,11 @@ COORDINATION KEY POINTS:
         
         try {
           // Show task starting
-          console.log(`\n  🚀 Starting: ${task.name || task.id}`);
-          console.log(`     Agent: ${task.assignTo}`);
-          console.log(`     Description: ${task.description?.substring(0, 80)}...`);
+          if (process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
+            console.log(`\n  🚀 Starting: ${task.name || task.id}`);
+            console.log(`     Agent: ${task.assignTo}`);
+            console.log(`     Description: ${task.description?.substring(0, 80)}...`);
+          }
           
           const result = await this.executeTask(task, workflow);
           
@@ -1193,7 +1225,9 @@ COORDINATION KEY POINTS:
             const lastDependency = task.depends[task.depends.length - 1];
             const dependencyStream = this.taskOutputStreams.get(lastDependency);
             if (dependencyStream) {
-              console.log(`    🔗 Enabling stream chaining from ${lastDependency} to ${task.id}`);
+              if (process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
+                console.log(`    🔗 Enabling stream chaining from ${lastDependency} to ${task.id}`);
+              }
               chainOptions.inputStream = dependencyStream;
             }
           }
@@ -1225,7 +1259,7 @@ COORDINATION KEY POINTS:
                           this.options.workflowType === 'ml';
           const timeout = task.timeout || (isMLTask ? Math.max(baseTimeout, 300000) : baseTimeout); // Min 5 minutes for ML tasks
           
-          if (this.options.logLevel === 'debug' || this.options.verbose) {
+          if ((this.options.logLevel === 'debug' || this.options.verbose) && process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
             console.log(`    ⏱️  Timeout: ${this.formatDuration(timeout)} (Base: ${this.formatDuration(baseTimeout)}, ML Task: ${isMLTask})`);
           }
           
@@ -1294,7 +1328,9 @@ COORDINATION KEY POINTS:
             const lastDependency = task.depends[task.depends.length - 1];
             const dependencyStream = this.taskOutputStreams.get(lastDependency);
             if (dependencyStream) {
-              console.log(`    🔗 Enabling stream chaining from ${lastDependency} to ${task.id}`);
+              if (process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
+                console.log(`    🔗 Enabling stream chaining from ${lastDependency} to ${task.id}`);
+              }
               chainOptions.inputStream = dependencyStream;
             }
           }
@@ -1317,7 +1353,7 @@ COORDINATION KEY POINTS:
                           this.options.workflowType === 'ml';
           const timeout = task.timeout || (isMLTask ? Math.max(baseTimeout, 300000) : baseTimeout); // Min 5 minutes for ML tasks
           
-          if (this.options.logLevel === 'debug' || this.options.verbose) {
+          if ((this.options.logLevel === 'debug' || this.options.verbose) && process.env.CLAUDE_FLOW_PASSTHROUGH !== 'true') {
             console.log(`    ⏱️  Timeout: ${this.formatDuration(timeout)} (Base: ${this.formatDuration(baseTimeout)}, ML Task: ${isMLTask})`);
           }
           
