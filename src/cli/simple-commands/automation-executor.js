@@ -329,10 +329,11 @@ export class WorkflowExecutor {
         // Direct passthrough to parent process - raw JSON stream
         claudeProcess.stdout.pipe(process.stdout);
         
+        // Commented out - not needed for production use
         // Log to stderr so it doesn't interfere with JSON stream
-        if (this.options.logLevel !== 'quiet') {
-          console.error(`    🔄 [${agent.name}] JSON passthrough mode enabled (CLAUDE_FLOW_PASSTHROUGH=true)`);
-        }
+        // if (this.options.logLevel !== 'quiet') {
+        //   console.error(`    🔄 [${agent.name}] JSON passthrough mode enabled (CLAUDE_FLOW_PASSTHROUGH=true)`);
+        // }
       } else {
         // Original behavior - format with StreamProcessor for human readability
         // Import and use stream processor
